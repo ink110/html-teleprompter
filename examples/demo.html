@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>示例演示 · HTML 随动提词</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background: #0f172a; color: #f8fafc; }
+  .deck { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .slide { position: absolute; inset: 0; padding: 64px 80px 96px; display: none; flex-direction: column; justify-content: center; }
+  .slide.is-active { display: flex; }
+  .tag { font-size: 13px; letter-spacing: .12em; color: #38bdf8; text-transform: uppercase; margin-bottom: 14px; }
+  h1, h2 { margin: 0 0 18px; font-size: 48px; line-height: 1.2; }
+  p { margin: 0 0 14px; font-size: 22px; line-height: 1.6; color: #cbd5e1; max-width: 760px; }
+  ul { margin: 8px 0 0; padding-left: 24px; font-size: 21px; line-height: 1.8; color: #e2e8f0; }
+  .nav { position: fixed; right: 32px; bottom: 26px; display: flex; align-items: center; gap: 12px; background: rgba(15,23,42,.85); border: 1px solid #334155; padding: 8px 14px; border-radius: 999px; }
+  .nav button { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 999px; width: 34px; height: 34px; cursor: pointer; font-size: 16px; }
+  .nav button:disabled { opacity: .35; cursor: default; }
+  .nav span { font-size: 14px; color: #94a3b8; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main class="deck">
+  <section class="slide is-active" data-title="开场：为什么做随动提词">
+    <div class="tag">SLIDE 01 / 03</div>
+    <h1>共享屏幕时，让讲稿只留在手机里</h1>
+    <p>电脑专注全屏展示干净画面，手机安静跟随当前页码显示对应口播。</p>
+  </section>
+
+  <section class="slide" data-title="核心机制：口播与画面分离">
+    <div class="tag">SLIDE 02 / 03</div>
+    <h2>口播存在 Markdown 里，改词不改版式</h2>
+    <ul>
+      <li>HTML 演示页原封不动，不破坏动效与排版</li>
+      <li>口播稿导出为标准 .md，随时增删修改</li>
+      <li>支持同 Wi-Fi 直连或跨网 HTTPS 隧道</li>
+    </ul>
+  </section>
+
+  <section class="slide" data-title="结束：现场只需双击启动">
+    <div class="tag">SLIDE 03 / 03</div>
+    <h2>双击启动文件，扫码即可开讲</h2>
+    <p>谢谢大家，欢迎试着点击右下角翻页按钮观察手机端同步效果。</p>
+  </section>
+</main>
+
+<nav class="nav" aria-label="演示控制">
+  <button id="prev" type="button" aria-label="上一页">←</button>
+  <span id="counter">01 / 03</span>
+  <button id="next" type="button" aria-label="下一页">→</button>
+</nav>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var prev = document.getElementById('prev');
+  var next = document.getElementById('next');
+  var counter = document.getElementById('counter');
+  var idx = 0;
+
+  function go(n) {
+    idx = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, i) { s.classList.toggle('is-active', i === idx); });
+    counter.textContent = String(idx + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
+    prev.disabled = idx === 0;
+    next.disabled = idx === slides.length - 1;
+    location.hash = '#/' + (idx + 1);
+  }
+
+  prev.addEventListener('click', function () { go(idx - 1); });
+  next.addEventListener('click', function () { go(idx + 1); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === ' ') { go(idx + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { go(idx - 1); e.preventDefault(); }
+  });
+  var m = /^#\/(\d+)/.exec(location.hash || '');
+  go(m ? parseInt(m[1], 10) - 1 : 0);
+})();
+</script>
+</body>
+</html>
