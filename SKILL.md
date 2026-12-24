@@ -5,6 +5,12 @@ description: 让电脑共享屏幕演示 HTML 幻灯片时，手机端同步随�
 
 # html-teleprompter · HTML 演示随动手机提词
 
+## 运行前自动检查
+
+以本技能所在文件夹为工作目录，调用工具前先执行 `python3 -B scripts/skill_check.py`。
+只看本次需要的分支。缺必需项就说明缺什么、还能做什么，暂停受影响的步骤。登录、联网和权限另验。
+若无法运行命令或找不到检查器，标明环境未验证，只做可核实的文字工作。不要自动安装、上传或切换外部服务。
+
 **定位**：电脑全屏共享演示 HTML，手机只做跟随翻页的纯口播提词屏（防误触、零修改原 HTML 磁盘文件）。
 
 > **渐进披露**：本文件只管主流程与决策路由；细节按需读取 `references/`，不一次全塞进上下文。
@@ -21,7 +27,7 @@ description: 让电脑共享屏幕演示 HTML 幻灯片时，手机端同步随�
 
 1. 运行探测脚本读取 HTML 结构与内置备注：
    ```bash
-   python3 ~/.dsh/skills/html-teleprompter/scripts/export_notes_md.py --html "<HTML路径>" --inspect
+   python3 scripts/export_notes_md.py --html "<HTML路径>" --inspect
    ```
 2. 按探测结果分两条路（详见 [references/notes-extraction.md](references/notes-extraction.md)）：
    - **HTML 自带口播备注**：直接导出成同目录 `<文件名>-口播稿.md`（只含每页标题 + 口播内容），提示用户可直接编辑该 `.md`。
@@ -35,13 +41,13 @@ description: 让电脑共享屏幕演示 HTML 幻灯片时，手机端同步随�
 2. **不在同一个 Wi-Fi / 电脑需要开 VPN（手机用 4G/5G 流量 + 电脑连 Wi-Fi）**：走带随机口令保护的公网 HTTPS 隧道（优先 Cloudflare `trycloudflare.com`，参数 `--network public`）。
 3. **Tailscale 私有组网**：手机和电脑都开 Tailscale 时使用（参数 `--network tailscale`）。
 
-> **打不开兜底规则**：如果用户选了 `1`（同 Wi-Fi）但手机依然转圈打不开，不要继续死磕局域网，**直接改走方案 `2`（手机流量 + 电脑 Wi-Fi 的公网模式），或提示用户改用「手机开热点给电脑连」（电脑关 VPN）**。
+> **打不开兜底规则**：如果用户选了 `1`（同 Wi-Fi）但手机依然转圈打不开，不要继续死磕局域网，**先说明共享范围并获得用户授权后才可改用方案 `2`（手机流量 + 电脑 Wi-Fi 的公网模式），或提示用户改用「手机开热点给电脑连」（电脑关 VPN）**。
 
 ## 第三步：生成双击启动器并启动验证
 
 1. 生成与演示目录同级的**双击启动文件**（macOS `.command` / Windows `.bat`，内含交互菜单：清晰展示电脑端/手机端打开地址、手动更新口播稿、打开电脑页、关闭服务），且服务运行时保存 `.md` 口播稿会自动热更新到手机：
    ```bash
-   python3 ~/.dsh/skills/html-teleprompter/scripts/teleprompter_sync.py \
+   python3 scripts/teleprompter_sync.py \
      --html "<HTML路径>" --notes "<口播稿.md路径>" \
      --network <wifi|public|tailscale> --make-launcher
    ```
