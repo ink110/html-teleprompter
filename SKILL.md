@@ -33,6 +33,8 @@ description: 让电脑共享屏幕演示 HTML 幻灯片时，手机端同步随�
    - **HTML 自带口播备注**：直接导出成同目录 `<文件名>-口播稿.md`（只含每页标题 + 口播内容），提示用户可直接编辑该 `.md`。
    - **HTML 没有口播备注**：用 `--inspect-json` 读取每页标题与画面文字，**先生成只含「每页标题 + 口播内容」的 `.md` 初稿**，**暂停等用户确认并修改**后再进下一步。
 
+启动前运行 `python3 scripts/teleprompter_sync.py --html 演示.html --notes 讲稿.md --check`。有漏页、重复页码、超出页数或占位符时，先列出问题再核对。此模式不启动服务。
+
 ## 第二步：先问联网方式（禁止替用户默认选死）
 
 读取 [references/networking.md](references/networking.md)，向用户列出可选方案并**推荐默认走第 1 项**，等用户确认后再启动：

@@ -136,13 +136,13 @@ def md_body_to_html(md_text: str) -> str:
     return "".join(html_parts)
 
 
-def parse_markdown_notes(md_path: str):
+def parse_markdown_notes(md_path: str, duplicates=None):
     """解析标准 Markdown 口播稿（## NN · 标题）。返回 {page_num: {title, noteHtml, notePlain}}。"""
     with open(md_path, "r", encoding="utf-8") as f:
         text = f.read()
 
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    heading_re = re.compile(r"^##\s+(\d+)\s*(?:[·.\-:：]\s*(.*))?$", re.M)
+    heading_re = re.compile(r"^##[ \t]+(\d+)[ \t]*(?:[·.\-:：][ \t]*(.*))?$", re.M)
     matches = list(heading_re.finditer(text))
     parsed = {}
     for i, m in enumerate(matches):
@@ -154,6 +154,8 @@ def parse_markdown_notes(md_path: str):
         body = re.sub(r"(?:^|\n)\s*---\s*(?:\n|$)", "\n", body).strip()
         note_html = md_body_to_html(body)
         note_plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", note_html)).strip()
+        if duplicates is not None and page_num in parsed:
+            duplicates.add(page_num)
         parsed[page_num] = {
             "title": title,
             "noteHtml": note_html,
@@ -171,13 +173,23 @@ def auto_discover_notes(html_path: str):
     return ""
 
 
-def load_deck_and_notes(html_path: str, notes_path: str):
+def load_deck_and_notes(html_path: str, notes_path: str, *, diagnostics=None):
     raw_html, slides = inspect_html_slides(html_path)
     if not slides:
         return raw_html, [], ""
 
     resolved_notes = notes_path.strip() or auto_discover_notes(html_path)
-    md_map = parse_markdown_notes(resolved_notes) if resolved_notes and os.path.isfile(resolved_notes) else {}
+    duplicates = set()
+    md_map = {}
+    if resolved_notes and os.path.isfile(resolved_notes):
+        md_map = parse_markdown_notes(resolved_notes, duplicates)
+    elif resolved_notes and diagnostics is not None:
+        diagnostics.append("指定的口播稿不存在")
+    if diagnostics is not None:
+        for page in sorted(duplicates):
+            diagnostics.append(f"重复页码 {page:02d}")
+        for page in sorted(set(md_map) - {s["page"] for s in slides}):
+            diagnostics.append(f"演示中没有第 {page:02d} 页")
 
     merged = []
     for s in slides:
@@ -191,6 +203,9 @@ def load_deck_and_notes(html_path: str, notes_path: str):
             title = s["title"]
             note_html = s["noteHtml"]
             note_plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", note_html)).strip()
+        if diagnostics is not None:
+            if not note_plain.strip() or "【待补充第" in note_plain:
+                diagnostics.append(f"第 {p:02d} 页口播为空或仍是占位符")
         merged.append(
             {
                 "index": s["index"],
@@ -1207,6 +1222,7 @@ def main():
     parser = argparse.ArgumentParser(description="电脑演示端 + 手机随动口播提词同步服务")
     parser.add_argument("--html", default=DEFAULT_DEMO_HTML, help="演示 HTML 文件路径")
     parser.add_argument("--notes", default="", help="外置 Markdown 口播稿路径（留空则自动探测或读取 HTML 内置备注）")
+    parser.add_argument("--check", action="store_true", help="离线检查口播稿，完成后直接退出")
     parser.add_argument("--port", type=int, default=8765, help="本地监听端口（默认 8765）")
     parser.add_argument("--token", default="", help="自定义手机访问口令（留空则每次随机生成）")
     parser.add_argument(
@@ -1224,6 +1240,18 @@ def main():
     if not os.path.isfile(args.html):
         print(f"找不到 HTML 文件: {args.html}", file=sys.stderr)
         sys.exit(1)
+
+    if args.check:
+        issues = []
+        _, slides, _ = load_deck_and_notes(args.html, args.notes, diagnostics=issues)
+        if not slides:
+            issues.append("没有识别到幻灯片")
+        print(f"检查 {len(slides)} 页，发现 {len(issues)} 个问题")
+        for issue in issues:
+            print(f"- {issue}")
+        if issues:
+            sys.exit(1)
+        return
 
     if args.make_launcher or args.make_launcher_only:
         _, _, resolved_notes_preview = load_deck_and_notes(args.html, args.notes)

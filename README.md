@@ -1,8 +1,25 @@
-# html-teleprompter
+[![HTML Teleprompter · 手机随动提词器](.github/cover.png)](https://ink110.github.io/ink110/#html-teleprompter)
 
-> **Present HTML slides on your computer while reading speaker notes on your phone — automatically synced as you click or flip pages.**
+**[试着翻一页 ↗](https://ink110.github.io/ink110/#html-teleprompter)**　·　[示例讲稿](examples/demo-notes.md)　·　[快速开始](#quick-start)　·　[Ink 的全部作品](https://ink110.github.io/ink110/)
 
-电脑全屏共享演示 HTML 幻灯片时，手机自动变成一块跟随翻页的纯口播提词屏：
+# HTML Teleprompter
+
+电脑共享幻灯片，手机跟着翻页读讲稿。演示画面和口播内容分开，改讲稿时不必重新排版。
+
+*Present an HTML deck on your computer and read synced speaker notes on your phone.*
+
+## 上台前先查漏页
+
+在仓库根目录运行。只需要 Python 3.9+，没有网络也能检查。
+
+```bash
+python3 scripts/teleprompter_sync.py --html examples/demo.html --notes examples/demo-notes.md --check
+```
+
+配套示例会显示「检查 3 页，发现 0 个问题」。换成自己的两份文件，可以查出重复页码、超出页数、空白口播和未替换的占位符。若该页已有 HTML 内置口播，可以不写外置稿。此命令不启动服务，发现问题时返回非零状态。内容是否讲对了页，仍需对照排练。
+
+## 同步方式
+
 - **电脑端**：保持原版 HTML 画面，不改原文件一字节，正常用鼠标/键盘/翻页笔操作。
 - **手机端**：只显示当前页的纯净口播文本、重点高亮、计时器、常亮防息屏与下一页预告（不展示画面、不反控电脑，防止误触）。
 - **口播分离**：自动将口播导出/管理成独立的 Markdown（`.md`）文档；若原 HTML 没有口播，支持基于页面结构生成标准口播草稿供确认修改。
