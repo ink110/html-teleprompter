@@ -33,7 +33,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from export_notes_md import inspect_html_slides
+from export_notes_md import auto_discover_notes, inspect_html_slides, read_notes
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DEMO_HTML = os.path.join(SKILL_DIR, "examples", "demo.html")
@@ -138,39 +138,17 @@ def md_body_to_html(md_text: str) -> str:
 
 def parse_markdown_notes(md_path: str, duplicates=None):
     """解析标准 Markdown 口播稿（## NN · 标题）。返回 {page_num: {title, noteHtml, notePlain}}。"""
-    with open(md_path, "r", encoding="utf-8") as f:
-        text = f.read()
-
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    heading_re = re.compile(r"^##[ \t]+(\d+)[ \t]*(?:[·.\-:：][ \t]*(.*))?$", re.M)
-    matches = list(heading_re.finditer(text))
+    notes = read_notes(md_path, duplicates if duplicates is not None else set())
     parsed = {}
-    for i, m in enumerate(matches):
-        page_num = int(m.group(1))
-        title = (m.group(2) or "").strip()
-        start = m.end()
-        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-        body = text[start:end].strip()
-        body = re.sub(r"(?:^|\n)\s*---\s*(?:\n|$)", "\n", body).strip()
-        note_html = md_body_to_html(body)
+    for page_num, item in notes.items():
+        note_html = md_body_to_html(item["body"])
         note_plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", note_html)).strip()
-        if duplicates is not None and page_num in parsed:
-            duplicates.add(page_num)
         parsed[page_num] = {
-            "title": title,
+            "title": item["title"],
             "noteHtml": note_html,
             "notePlain": note_plain,
         }
     return parsed
-
-
-def auto_discover_notes(html_path: str):
-    base, _ = os.path.splitext(html_path)
-    for suffix in ("-口播稿.md", "-notes.md", ".notes.md"):
-        cand = f"{base}{suffix}"
-        if os.path.isfile(cand):
-            return cand
-    return ""
 
 
 def load_deck_and_notes(html_path: str, notes_path: str, *, diagnostics=None):
@@ -183,6 +161,8 @@ def load_deck_and_notes(html_path: str, notes_path: str, *, diagnostics=None):
     md_map = {}
     if resolved_notes and os.path.isfile(resolved_notes):
         md_map = parse_markdown_notes(resolved_notes, duplicates)
+        if diagnostics is not None and not md_map:
+            diagnostics.append("没有识别到口播页码，请使用 ## 01 · 标题")
     elif resolved_notes and diagnostics is not None:
         diagnostics.append("指定的口播稿不存在")
     if diagnostics is not None:
@@ -191,12 +171,15 @@ def load_deck_and_notes(html_path: str, notes_path: str, *, diagnostics=None):
         for page in sorted(set(md_map) - {s["page"] for s in slides}):
             diagnostics.append(f"演示中没有第 {page:02d} 页")
 
+    slide_titles = {s["title"] for s in slides}
     merged = []
     for s in slides:
         p = s["page"]
         override = md_map.get(p)
         if override:
             title = override["title"] or s["title"]
+            if diagnostics is not None and title != s["title"] and title in slide_titles:
+                diagnostics.append(f"第 {p:02d} 页讲稿标题对应另一页，请核对顺序")
             note_html = override["noteHtml"]
             note_plain = override["notePlain"]
         else:
@@ -1134,7 +1117,8 @@ def print_status_banner(info: dict, heading: str):
     print("\n================================================================", flush=True)
     print(heading, flush=True)
     print(f"👉 电脑端打开地址：{info.get('presenterUrl', '')}", flush=True)
-    print(f"👉 手机端打开地址：{phone_main}", flush=True)
+    label = "本机提词预览" if info.get("network") == "none" else "手机端打开地址"
+    print(f"👉 {label}：{phone_main}", flush=True)
     backups = []
     for k, label in (("lanUrl", "局域网/热点"), ("publicUrl", "公网 HTTPS"), ("tailscaleUrl", "Tailscale")):
         v = info.get(k)
@@ -1144,7 +1128,7 @@ def print_status_banner(info: dict, heading: str):
         print(line, flush=True)
     print(f"📄 当前口播文件：{info.get('notes')}（保存修改会自动同步到手机，第 {info.get('notesVersion', 1)} 版）", flush=True)
     if info.get("network") == "wifi":
-        print("⚠️  同 Wi-Fi 模式提示：电脑和手机均不能开 VPN（否则会拦截局域网访问）。", flush=True)
+        print("⚠️  同 Wi-Fi 模式提示：请确认两台设备能互相访问，部分 VPN 会限制局域网连接。", flush=True)
         print("💡 若仍打不开：推荐①改用手机开个人热点给电脑连，或②按 5 切为「手机流量 + 电脑 Wi-Fi」公网模式。", flush=True)
     print("================================================================\n", flush=True)
 
@@ -1243,7 +1227,10 @@ def main():
 
     if args.check:
         issues = []
-        _, slides, _ = load_deck_and_notes(args.html, args.notes, diagnostics=issues)
+        try:
+            _, slides, _ = load_deck_and_notes(args.html, args.notes, diagnostics=issues)
+        except (OSError, ValueError) as exc:
+            sys.exit(f"无法核对演示和讲稿：{exc}")
         if not slides:
             issues.append("没有识别到幻灯片")
         print(f"检查 {len(slides)} 页，发现 {len(issues)} 个问题")
@@ -1275,7 +1262,7 @@ def main():
         print(str(e), file=sys.stderr)
         sys.exit(1)
 
-    lan_ip = get_lan_ip()
+    lan_ip = "" if args.network == "none" else get_lan_ip()
     if lan_ip:
         state.lan_url = f"http://{lan_ip}:{args.port}/phone?token={token}"
     if args.network in ("tailscale", "public"):
@@ -1284,7 +1271,8 @@ def main():
             state.tailscale_url = f"http://{ts_ip}:{args.port}/phone?token={token}"
 
     try:
-        server = QuietThreadingHTTPServer(("0.0.0.0", args.port), make_handler(state))
+        host = "127.0.0.1" if args.network == "none" else "0.0.0.0"
+        server = QuietThreadingHTTPServer((host, args.port), make_handler(state))
     except OSError as e:
         print(f"端口 {args.port} 启动失败：{e}（如已有旧服务在运行，可先关闭或加 --console 管理）", file=sys.stderr)
         sys.exit(1)
@@ -1423,7 +1411,7 @@ def main():
         if state.tailscale_url:
             print(f"Tailscale 提词地址：{state.tailscale_url}", flush=True)
         if args.network == "wifi":
-            print("⚠️  同 Wi-Fi 模式提示：电脑和手机均不能开 VPN；若打不开，请改用手机开热点或切 --network public（手机用流量+电脑连 Wi-Fi）。", flush=True)
+            print("⚠️  同 Wi-Fi 模式提示：若手机打不开，请检查两台设备是否在同一网络、代理或网络隔离是否限制互访，也可以试试手机热点。", flush=True)
         if args.open_browser:
             threading.Timer(0.6, lambda: webbrowser.open(state.presenter_url)).start()
         try:

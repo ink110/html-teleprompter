@@ -5,11 +5,14 @@ export_notes_md.py — 从 HTML 演示稿探测页面结构与内置口播，导
 用法:
   python3 export_notes_md.py --html deck.html --inspect          # 打印每页是否有内置口播的概览
   python3 export_notes_md.py --html deck.html --inspect-json     # 输出含每页正文文本的 JSON（供无口播时生成草稿）
-  python3 export_notes_md.py --html deck.html                    # 导出为同目录 <文件名>-口播稿.md
+  python3 export_notes_md.py --html deck.html                    # 首次导出为同目录 <文件名>-口播稿.md，已有稿件不覆盖
   python3 export_notes_md.py --html deck.html --out notes.md     # 指定导出路径
 """
 
 import argparse
+from collections import Counter
+from itertools import count
+from pathlib import Path
 import html as html_lib
 import json
 import os
@@ -146,11 +149,143 @@ def default_notes_path(html_path: str) -> str:
     return f"{base}-口播稿.md"
 
 
+def auto_discover_notes(html_path: str):
+    base, _ = os.path.splitext(html_path)
+    for suffix in ("-口播稿.md", "-notes.md", ".notes.md"):
+        candidate = base + suffix
+        if os.path.isfile(candidate):
+            return candidate
+    return ""
+
+
+def read_notes(md_path, duplicates):
+    """导出和手机端共用一套分段规则。保留 Markdown 正文，避免转成 HTML 后丢失格式。"""
+    text = Path(md_path).read_text(encoding="utf-8-sig")
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    headings = list(re.finditer(
+        r"^##[ \t]+(\d+)(?:[ \t]*[·.\-:：][ \t]*|[ \t]+|$)(.*)$", text, re.M
+    ))
+    notes = {}
+    for i, heading in enumerate(headings):
+        page = int(heading.group(1))
+        if page in notes:
+            duplicates.add(page)
+        end = headings[i + 1].start() if i + 1 < len(headings) else len(text)
+        body = text[heading.end():end].strip()
+        body = re.sub(r"(?:^|\n)---$", "", body).strip()
+        notes[page] = {"title": heading.group(2).strip(), "body": body}
+    return notes
+
+
+def compare_pages(slides, notes):
+    """只根据实际标题和页码判断，不信任可能已过期的文件头页数。"""
+    changes = []
+    for slide in slides:
+        page = slide["page"]
+        if page not in notes:
+            changes.append(f"旧稿中没有页码 {page:02d} · {slide['title']}")
+            continue
+        old_title = notes[page]["title"]
+        if old_title and old_title != slide["title"]:
+            changes.append(f"第 {page:02d} 页标题不同 · {old_title} → {slide['title']}")
+    for page in sorted(set(notes) - {s["page"] for s in slides}):
+        changes.append(f"演示中没有第 {page:02d} 页 · {notes[page]['title']}")
+    return changes
+
+
+def build_revision(slides, notes):
+    """插页、删页或调序后，仅迁移两端都唯一的明确标题。"""
+    old_titles = Counter(item["title"] for item in notes.values())
+    new_titles = Counter(slide["title"] for slide in slides)
+    by_title = {item["title"]: page for page, item in notes.items()}
+    used = set()
+    revised = []
+    for slide in slides:
+        title = slide["title"]
+        item = slide.copy()
+        matched = False
+        if (title and old_titles[title] == new_titles[title] == 1
+                and not re.fullmatch(r"第\s*\d+\s*页", title)):
+            page = by_title[title]
+            body = notes[page]["body"]
+            if body and "【待补充第" not in body:
+                item["noteMd"] = body
+                used.add(page)
+                matched = True
+                if page != slide["page"]:
+                    print(f"  迁移 {page:02d} → {slide['page']:02d} · {title}")
+        if not matched:
+            action = "用内置备注，需核对" if item["noteMd"] else "待补充"
+            print(f"  第 {slide['page']:02d} 页{action} · {title}")
+        revised.append(item)
+    remaining = sorted(set(notes) - used)
+    if remaining:
+        print("  请核对旧稿中未迁移的页码：" + "、".join(f"{p:02d}" for p in remaining))
+    return revised
+
+
+def save_revision(path, markdown):
+    """独占创建，不覆盖旧稿、手改的候选稿或已有链接。"""
+    for number in count(2):
+        target = path.with_name(f"{path.stem}-{number}{path.suffix}")
+        try:
+            with target.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(markdown)
+        except FileExistsError:
+            if target.is_file() and not target.is_symlink() and target.read_bytes() == markdown.encode():
+                print(f"相同的候选稿已存在：{target}")
+                return target
+            continue
+        print(f"已另存候选稿：{target}")
+        return target
+
+
+def export_notes(slides, path, preview=False):
+    if not preview:
+        try:
+            with path.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(render_notes_markdown(slides))
+        except FileExistsError:
+            pass
+        else:
+            filled = sum(s["hasNotes"] for s in slides)
+            print(f"已导出口播稿（{filled}/{len(slides)} 页含原备注）：{path}")
+            return
+
+    if preview and not os.path.lexists(path):
+        return
+    if not path.is_file():
+        raise ValueError(f"口播稿路径不可用，未写入：{path}")
+    duplicates = set()
+    notes = read_notes(path, duplicates)
+    print(f"已有口播稿：{path}（保持原样）")
+    if not notes or duplicates or 0 in notes:
+        reason = "无法识别有效页码"
+        if duplicates:
+            reason = "重复页码 " + "、".join(f"{p:02d}" for p in sorted(duplicates))
+        raise ValueError(f"{reason}，请先核对旧稿的 ## 01 · 标题，或用 --out 指定新路径。")
+
+    changes = compare_pages(slides, notes)
+    if not changes:
+        print("复用已有口播稿。请用 --check 检查空白和占位符。")
+        return
+    print(f"旧稿有 {len(notes)} 个页码，演示有 {len(slides)} 页。")
+    for change in changes:
+        print(f"  {change}")
+    print("以下按两边都唯一的标题匹配讲稿。")
+    revised = build_revision(slides, notes)
+    if preview:
+        print("仅预览，未写入文件。")
+        return
+    target = save_revision(path, render_notes_markdown(revised))
+    print(f"请核对后用 --notes \"{target}\" --check 检查新稿。编号稿不会自动启用。")
+
+
 def main():
     parser = argparse.ArgumentParser(description="探测 HTML 幻灯片结构并导出/生成 Markdown 口播稿")
     parser.add_argument("--html", required=True, help="HTML 演示文件路径")
-    parser.add_argument("--out", default="", help="输出 .md 文件路径（默认同目录 <文件名>-口播稿.md）")
-    parser.add_argument("--inspect", action="store_true", help="仅打印结构概览，不写文件")
+    parser.add_argument("--out", default="", help="指定 .md 路径，已有文件不会被覆盖。默认优先复用同目录的配套稿")
+    parser.add_argument("--inspect", action="store_true", help="预览演示结构和现有讲稿差异，不写文件")
     parser.add_argument("--inspect-json", action="store_true", help="输出每页标题与可见文字 JSON，不写文件")
     args = parser.parse_args()
 
@@ -190,14 +325,15 @@ def main():
         for s in slides:
             mark = "✓ 有口播" if s["hasNotes"] else "× 无口播"
             print(f"  {s['page']:02d}. [{mark}] {s['title']}")
-        return
 
-    out_path = args.out.strip() or default_notes_path(args.html)
-    md_text = render_notes_markdown(slides)
-    with open(out_path, "w", encoding="utf-8") as f:
-        f.write(md_text)
-    print(f"已导出口播稿（{with_notes}/{len(slides)} 页含原备注）：{out_path}")
+    out_path = Path(args.out.strip() or auto_discover_notes(args.html) or default_notes_path(args.html))
+    if out_path.exists() and out_path.samefile(args.html):
+        parser.error("输出路径不能指向原演示文件")
+    export_notes(slides, out_path, preview=args.inspect)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError) as exc:
+        sys.exit(f"无法处理口播稿：{exc}")

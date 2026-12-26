@@ -1,90 +1,88 @@
 [![HTML Teleprompter · 手机随动提词器](.github/cover.png)](https://ink110.github.io/ink110/#html-teleprompter)
 
-**[试着翻一页 ↗](https://ink110.github.io/ink110/#html-teleprompter)**　·　[示例讲稿](examples/demo-notes.md)　·　[快速开始](#quick-start)　·　[Ink 的全部作品](https://ink110.github.io/ink110/)
+**[试着翻一页 ↗](https://ink110.github.io/ink110/#html-teleprompter)** · [本机试用](#quick-start) · [讲稿示例](examples/demo-notes.md) · [Ink 的作品](https://ink110.github.io/ink110/)
 
 # HTML Teleprompter
 
-电脑共享幻灯片，手机跟着翻页读讲稿。演示画面和口播内容分开，改讲稿时不必重新排版。
+**电脑放幻灯片，手机跟着翻讲稿。** 共享 HTML 演示窗口时，观众看画面，你看当前页台词和下一页预告。手机上提前翻看结尾，电脑仍停在正在讲的那一页。
 
 *Present an HTML deck on your computer and read synced speaker notes on your phone.*
 
-## 上台前先查漏页
+## 临上台加了一页，昨晚改的稿还在吗？
 
-在仓库根目录运行。只需要 Python 3.9+，没有网络也能检查。
+原来有三页，你在开场之后加了一页。重新导出时，工具按标题核对排练稿，把能确定的段落放到新位置，原稿留在原处。
+
+| 排练过的三页 | 插页后的四页 | 导出结果 |
+| --- | --- | --- |
+| 01 开场 | 01 开场 | 保留手改的开场白 |
+| | **02 现场演示** | **标出待补口播** |
+| 02 核心机制 | 03 核心机制 | 原稿随标题移动 |
+| 03 结束 | 04 结束 | 收尾不丢 |
+
+只有两边都唯一且完全相同的明确标题才会自动匹配。改名、重名或没有标题的页面会提示核对。没有匹配到的旧稿仍可打开，新页优先用内置备注，没有备注就标记待补。
+
+## Quick Start
+
+准备 Python 3.9 或更高版本，只用标准库。已下载仓库可直接进入项目目录。
+
+```bash
+git clone https://github.com/ink110/html-teleprompter.git
+cd html-teleprompter
+```
+
+**先查漏页。** 下面的示例会显示「检查 3 页，发现 0 个问题」。换成自己的文件可检查漏页、重复或越界页码、空白、占位符和部分错页。只检查时到这里就可以结束。检查不会写文件或启动服务。
 
 ```bash
 python3 scripts/teleprompter_sync.py --html examples/demo.html --notes examples/demo-notes.md --check
 ```
 
-配套示例会显示「检查 3 页，发现 0 个问题」。换成自己的两份文件，可以查出重复页码、超出页数、空白口播和未替换的占位符。若该页已有 HTML 内置口播，可以不写外置稿。此命令不启动服务，发现问题时返回非零状态。内容是否讲对了页，仍需对照排练。
-
-## 同步方式
-
-- **电脑端**：保持原版 HTML 画面，不改原文件一字节，正常用鼠标/键盘/翻页笔操作。
-- **手机端**：只显示当前页的纯净口播文本、重点高亮、计时器、常亮防息屏与下一页预告（不展示画面、不反控电脑，防止误触）。
-- **口播分离**：自动将口播导出/管理成独立的 Markdown（`.md`）文档；若原 HTML 没有口播，支持基于页面结构生成标准口播草稿供确认修改。
-- **跨网与双击启动**：支持同 Wi-Fi / 手机热点（默认，**注意电脑与手机均需关闭 VPN**）、手机流量+电脑 Wi-Fi 的公网 HTTPS 隧道（Cloudflare 优先）、Tailscale，并在演示目录旁生成双击即用的 `.command` / `.bat` 启动器（若同 Wi-Fi 打不开，可直接在菜单切换公网模式或改用手机开热点）。
-
-## 运行前检查
-
-在仓库目录运行 `python3 -B scripts/skill_check.py`，查看本机能否提取讲稿、局域网提词、使用公网隧道或 Tailscale。
-可加 `--task public` 单查公网工具，或用 `--json` 查看结构化结果。检查不启动服务，不发送讲稿。
-缺少联网工具时仍可提取讲稿。用户同意切换后才启用公网共享，实际连通性需在手机上验证。
-
-## Quick Start
-
-1. **导出或检查口播稿**
+**在电脑上排练。** 在两个窗口分别打开终端给出的演示和提词预览地址。点演示窗口的下一页，看看讲稿是否跟着换页。用 Ctrl+C 结束排练。
 
 ```bash
-python3 scripts/export_notes_md.py --html examples/demo.html --inspect
+python3 scripts/teleprompter_sync.py --html examples/demo.html --network none
 ```
 
-2. **启动本地同步并生成双击启动文件**
+**换手机跟读。** 手机和电脑连接同一 Wi-Fi 或热点。在手机上打开终端里的局域网提词链接。电脑用方向键翻页，手机端可以调字号、计时、看下一页。保存 Markdown 讲稿后，提词页会自动刷新。
 
 ```bash
-# 默认：同 Wi-Fi / 热点直连
-python3 scripts/teleprompter_sync.py \
-  --html examples/demo.html \
-  --notes examples/demo-notes.md \
-  --network wifi \
-  --make-launcher \
-  --open-browser
-
-# 若电脑与手机不在同一网络（手机用 4G/5G）：
-python3 scripts/teleprompter_sync.py \
-  --html examples/demo.html \
-  --notes examples/demo-notes.md \
-  --network public \
-  --open-browser
+python3 scripts/teleprompter_sync.py --html examples/demo.html --network wifi --open-browser
 ```
 
-3. **上台前直接双击启动**
-   运行过 `--make-launcher` 后，演示 HTML 同目录下会生成 `启动提词同步.command`（macOS）和 `启动提词同步.bat`（Windows），以后直接双击即可打开演示页并输出手机提词链接。
+## 上台前先查漏页
 
-## Skill Directory Layout（渐进式披露）
+在 Claude Code 等支持 Skill 的工具里启用[技能入口](SKILL.md)后，可以直接说「只检查这份 HTML 和讲稿，告诉我哪几页要补，不要启动服务」。
 
-```text
-html-teleprompter/
-├── SKILL.md                     # Agent 技能入口与 3 步主流程
-├── references/
-│   ├── notes-extraction.md      # 口播提取规则、MD 规范与无口播生成引导
-│   ├── networking.md            # 3 种联网方式对比、安全隔离与常亮说明
-│   └── pitfalls.md              # 实战踩坑与经验沉淀
-├── scripts/
-│   ├── export_notes_md.py       # HTML 结构探测与 Markdown 口播稿导出
-│   └── teleprompter_sync.py     # 本地同步服务 + 手机提词端 + 双击启动器生成
-├── examples/
-│   ├── demo.html                # 3 页脱敏 HTML 演示示例
-│   └── demo-notes.md            # 配套 Markdown 口播示例
-├── README.md
-└── LICENSE
+在终端里也可以先预览变动，再决定要不要导出。下面两条命令可以分开执行。
+
+```bash
+# 只预览页面差异、讲稿迁移和待补页
+python3 scripts/export_notes_md.py --html "分享.html" --inspect
+
+# 导出时保留已有文件
+python3 scripts/export_notes_md.py --html "分享.html"
 ```
 
-## Requirements
+- **第一次导出**　生成 `分享-口播稿.md`。HTML 里已有的备注会转成 Markdown。缺稿页可让 Skill 参考页面正文起草。
+- **排练后再导出**　沿用已有配套稿。结构变化时另存为 `分享-口播稿-2.md` 等编号稿。若同一候选稿已存在，重复执行不会再生成一份。
+- **改好再演示**　自动查找仍会读原稿。要用编号稿，请在检查和启动时都传入 `--notes`，写上终端实际显示的新稿路径。
 
-- **Python 3.9+**（仅使用标准库，无需 `pip install` 任何包）
-- 仅在选择 `--network public` 跨网公网中转时：可选 `cloudflared`（若未安装或触发限流，会自动回退到系统自带 `ssh` 的 `localhost.run`）
+```bash
+python3 scripts/teleprompter_sync.py --html "分享.html" --notes "分享-口播稿-2.md" --check
+python3 scripts/teleprompter_sync.py --html "分享.html" --notes "分享-口播稿-2.md" --network none
+```
 
-## License
+程序检查页码和部分标题对应关系。台词是否符合画面，仍要逐页排练确认。[查看支持的 HTML 结构和讲稿格式](references/notes-extraction.md)
 
-[MIT](LICENSE)
+## 双击启动与跨网使用
+
+在实际使用的启动命令后加 `--make-launcher`，即可在演示旁生成 macOS 的 `启动提词同步.command` 和 Windows 的 `启动提词同步.bat`。只生成启动器时用 `--make-launcher-only`。同名启动器会被重写，手改过的请先备份。
+
+用 `python3 -B scripts/skill_check.py` 检查本机条件。不同网络可以选择 Tailscale 或公网中转。公网模式会经过外部服务，提词链接带有口令，请勿投屏展示。详见[连接方式](references/networking.md)与[排障记录](references/pitfalls.md)。
+
+## 测试
+
+```bash
+python3 -B -m unittest discover -s scripts
+```
+
+[MIT License](LICENSE)
