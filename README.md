@@ -1,10 +1,19 @@
 [![HTML Teleprompter · 手机随动提词器](.github/cover.png)](https://ink110.github.io/ink110/#html-teleprompter)
 
-**[试着翻一页 ↗](https://ink110.github.io/ink110/#html-teleprompter)** · [本机试用](#quick-start) · [讲稿示例](examples/demo-notes.md) · [Ink 的作品](https://ink110.github.io/ink110/)
+<p align="center">
+  <strong><a href="https://ink110.github.io/ink110/#html-teleprompter">试着翻一页 ↗</a></strong>　·　
+  <a href="#快速开始">快速开始</a>　·　
+  <a href="examples/demo-notes.md">讲稿示例</a>　·　
+  <a href="https://ink110.github.io/ink110/">Ink 的作品</a>
+</p>
 
 # HTML Teleprompter
 
-**电脑放幻灯片，手机跟着翻讲稿。** 共享 HTML 演示窗口时，观众看画面，你看当前页台词和下一页预告。手机上提前翻看结尾，电脑仍停在正在讲的那一页。
+**电脑干净放 HTML 幻灯片，手机同步跟读讲稿、计时与下一页预告。**
+
+解决共享屏幕不敢开备注、临上台插页导致旧稿对不上的痛点：支持离线查漏页/重码/空白，重新导出时按标题迁移并保留已排练台词；手机提前翻看结尾，也不干扰观众正在看的页面。
+
+`Python 3.9+` · `零第三方依赖` · `局域网 / Tailscale / 中转` · `支持双击启动器`
 
 *Present an HTML deck on your computer and read synced speaker notes on your phone.*
 
@@ -21,7 +30,7 @@
 
 只有两边都唯一且完全相同的明确标题才会自动匹配。改名、重名或没有标题的页面会提示核对。没有匹配到的旧稿仍可打开，新页优先用内置备注，没有备注就标记待补。
 
-## Quick Start
+## 快速开始
 
 准备 Python 3.9 或更高版本，只用标准库。已下载仓库可直接进入项目目录。
 
